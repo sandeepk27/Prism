@@ -36,12 +36,12 @@ Distributed under the **MIT License**. See [`LICENSE`](LICENSE) for details.
 </p>
 
 <p align="center">
-  <a href="https://YOUR-DEPLOYED-URL.vercel.app">
+  <a href="https://sandeepk27.github.io/Prism/">
     <img src="https://img.shields.io/badge/Create_Yours_in_3D-PRISM_3D-00f0ff?style=for-the-badge&logo=sparkles&logoColor=black" alt="Try PRISM 3D" />
   </a>
-  <a href="https://github.com/YOUR-USERNAME/prism-3d">
+  <a href="https://github.com/sandeepk27/prism-3d">
     <img src="https://img.shields.io/github/stars/YOUR-USERNAME/prism-3d?style=for-the-badge&color=ff007f" alt="GitHub Stars" />
   </a>
 </p>
 
-> ✨ **Want one for your GitHub profile?** Upload any photo or use your webcam at **[PRISM 3D](https://YOUR-DEPLOYED-URL.vercel.app)**, export a 3-second loop, and embed it right into your `README.md`!
+> ✨ **Want one for your GitHub profile?** Upload any photo or use your webcam at **[PRISM 3D](https://sandeepk27.github.io/Prism/)**, export a 3-second loop, and embed it right into your `README.md`!
