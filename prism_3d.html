@@ -1,0 +1,1501 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>PRISM 3D — 3D Depth Portrait Studio</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            cyber: {
+              bg: '#05060a',
+              panel: 'rgba(13, 16, 26, 0.78)',
+              border: 'rgba(255, 255, 255, 0.1)',
+              cyan: '#00f5d4',
+              magenta: '#ff007f',
+              purple: '#9b5de5',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #05060a;
+      color: #f8fafc;
+      user-select: none;
+    }
+    /* Custom Glassmorphism */
+    .glass-panel {
+      background: rgba(12, 15, 24, 0.76);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+    .glass-pill {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .glass-pill:hover {
+      background: rgba(255, 255, 255, 0.12);
+      border-color: rgba(0, 245, 212, 0.4);
+    }
+    .glass-pill.active {
+      background: linear-gradient(135deg, rgba(0, 245, 212, 0.2), rgba(155, 93, 229, 0.22));
+      border-color: #00f5d4;
+      color: #00f5d4;
+      box-shadow: 0 0 15px rgba(0, 245, 212, 0.2);
+    }
+    /* Custom Range Sliders */
+    input[type="range"] {
+      -webkit-appearance: none;
+      width: 100%;
+      height: 5px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.12);
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #00f5d4;
+      cursor: pointer;
+      box-shadow: 0 0 12px rgba(0, 245, 212, 0.8);
+      border: 2px solid #05060a;
+      transition: transform 0.15s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.2);
+    }
+    /* Custom Scrollbar for Control Panel */
+    .custom-scroll::-webkit-scrollbar {
+      width: 4px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.15);
+      border-radius: 999px;
+    }
+    /* Scanline subtle overlay */
+    .scanlines {
+      background: linear-gradient(
+        rgba(18, 16, 16, 0) 50%, 
+        rgba(0, 0, 0, 0.22) 50%
+      );
+      background-size: 100% 4px;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body class="font-sans antialiased selection:bg-cyber-cyan selection:text-black">
+
+  <!-- Full-Viewport Interactive 3D Canvas Stage -->
+  <div id="canvas-stage" class="relative w-full h-full flex items-center justify-center overflow-hidden">
+    <canvas id="asciiCanvas" class="block w-full h-full cursor-grab active:cursor-grabbing"></canvas>
+    <div class="scanlines absolute inset-0 opacity-35"></div>
+
+    <!-- Drag & Drop Fullscreen Overlay -->
+    <div id="dropOverlay" class="hidden fixed inset-0 z-50 bg-cyber-bg/90 backdrop-blur-md border-2 border-dashed border-cyber-cyan m-4 rounded-3xl flex flex-col items-center justify-center pointer-events-none">
+      <div class="w-16 h-16 rounded-2xl bg-cyber-cyan/10 border border-cyber-cyan/40 flex items-center justify-center mb-4 animate-bounce">
+        <svg class="w-8 h-8 text-cyber-cyan" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path>
+        </svg>
+      </div>
+      <h2 class="text-2xl font-bold tracking-tight text-white">Drop Portrait Image</h2>
+      <p class="text-sm text-slate-400 mt-1">Supports PNG, JPG, WebP — Instant 3D Depth Conversion</p>
+    </div>
+
+    <!-- Interactive Center Hero Upload & Webcam Card (Shown before a photo is loaded) -->
+    <div id="heroUploadStage" class="fixed inset-0 z-20 flex items-center justify-center p-4 pointer-events-none">
+      <div class="glass-panel max-w-md w-full rounded-3xl p-6 sm:p-8 text-center border border-white/15 shadow-2xl pointer-events-auto relative overflow-hidden">
+        <div class="absolute -top-24 -right-24 w-48 h-48 bg-cyber-cyan/15 rounded-full blur-3xl pointer-events-none"></div>
+        <div class="absolute -bottom-24 -left-24 w-48 h-48 bg-cyber-purple/15 rounded-full blur-3xl pointer-events-none"></div>
+
+        <div class="w-16 h-16 mx-auto mb-4 rounded-2xl bg-gradient-to-tr from-cyber-cyan/20 via-cyber-purple/20 to-cyber-magenta/20 border border-cyber-cyan/40 flex items-center justify-center shadow-lg shadow-cyber-cyan/15">
+          <svg class="w-8 h-8 text-cyber-cyan" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M14 10l-2 1m0 0l-2-1m2 1v2.5M20 7l-2 1m2-1l-2-1m2 1v2.5M14 4l-2-1-2 1M4 7l2-1M4 7l2 1M4 7v2.5M12 21l-2-1m2 1l2-1m-2 1v-2.5M6 18l-2-1v-2.5M18 18l2-1v-2.5"></path>
+          </svg>
+        </div>
+
+        <span class="inline-block text-[10px] font-mono uppercase tracking-widest px-2.5 py-1 rounded-full bg-cyber-cyan/10 text-cyber-cyan border border-cyber-cyan/25 mb-2.5">
+          Real-Time 3D Depth Sculpture
+        </span>
+        <h2 class="text-xl sm:text-2xl font-bold tracking-tight text-white">Drop Your Portrait to Sculpt in 3D</h2>
+        <p class="text-xs sm:text-sm text-slate-400 mt-2 leading-relaxed">
+          Transform any selfie or photo into an interactive 3D depth matrix in true color—ready to tilt, animate, and share.
+        </p>
+
+        <div class="mt-6 flex flex-col sm:flex-row items-center justify-center gap-3">
+          <label for="imageUploadInput" class="w-full sm:w-auto cursor-pointer bg-cyber-cyan hover:bg-emerald-300 text-black font-bold text-xs sm:text-sm px-5 py-3 rounded-2xl flex items-center justify-center gap-2 transition shadow-lg shadow-cyber-cyan/25">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path>
+            </svg>
+            <span>Choose Photo</span>
+          </label>
+
+          <button id="heroWebcamBtn" type="button" class="w-full sm:w-auto glass-pill hover:border-cyber-purple text-white font-semibold text-xs sm:text-sm px-5 py-3 rounded-2xl flex items-center justify-center gap-2 transition">
+            <svg class="w-4 h-4 text-cyber-purple" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"></path>
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"></path>
+            </svg>
+            <span>Live Webcam</span>
+          </button>
+        </div>
+
+        <p class="text-[11px] text-slate-500 mt-4">100% private — processed locally in your browser</p>
+      </div>
+    </div>
+
+    <!-- Top Floating Header & Photo Action Bar -->
+    <header class="fixed top-3 left-3 right-3 sm:top-4 sm:left-5 sm:right-5 z-30 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+      <!-- Brand Identity -->
+      <div class="glass-panel rounded-2xl px-3.5 py-2 flex items-center gap-3 pointer-events-auto">
+        <div class="w-8 h-8 rounded-xl bg-gradient-to-tr from-cyber-cyan via-cyber-purple to-cyber-magenta flex items-center justify-center shadow-lg shadow-cyber-cyan/20">
+          <span class="font-mono font-bold text-black text-xs">P3D</span>
+        </div>
+        <div>
+          <div class="flex items-center gap-1.5">
+            <h1 class="font-bold text-sm sm:text-base tracking-tight text-white">PRISM <span class="text-cyber-cyan">3D</span></h1>
+            <span class="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-cyber-cyan/15 text-cyber-cyan border border-cyber-cyan/30">Studio</span>
+          </div>
+          <p class="text-[11px] text-slate-400 hidden sm:block">3D Depth Portrait Studio</p>
+        </div>
+      </div>
+
+      <!-- Photo Upload & Live Webcam Pills -->
+      <div class="glass-panel rounded-2xl p-1.5 flex items-center gap-1.5 pointer-events-auto">
+        <label for="imageUploadInput" class="cursor-pointer bg-cyber-cyan hover:bg-emerald-300 text-black font-bold text-xs px-3.5 py-2 rounded-xl flex items-center gap-1.5 transition shadow-md shadow-cyber-cyan/20 shrink-0">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path>
+          </svg>
+          <span id="uploadPillLabel">Upload Photo</span>
+        </label>
+        <input id="imageUploadInput" type="file" accept="image/png, image/jpeg, image/webp" class="hidden" />
+
+        <button id="topWebcamBtn" type="button" class="glass-pill hover:border-cyber-purple text-xs font-medium px-3 py-2 rounded-xl flex items-center gap-1.5 text-slate-200 shrink-0">
+          <svg class="w-3.5 h-3.5 text-cyber-purple" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"></path>
+          </svg>
+          <span>Live Webcam</span>
+        </button>
+      </div>
+
+      <!-- Action Buttons: Deploy, Export & Sidebar Toggle -->
+      <div class="flex items-center gap-2 pointer-events-auto">
+        <button id="openDeployBtn" title="How to Deploy Live" class="glass-panel hover:border-cyber-cyan/60 text-slate-200 hover:text-cyber-cyan text-xs font-semibold px-3 py-2.5 rounded-2xl flex items-center gap-1.5 transition">
+          <svg class="w-3.5 h-3.5 text-cyber-cyan" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+          </svg>
+          <span class="hidden md:inline">Deploy Live</span>
+        </button>
+
+        <button id="openExportBtn" class="glass-panel hover:border-cyber-magenta/60 text-white text-xs font-semibold px-3.5 py-2.5 rounded-2xl flex items-center gap-2 transition group">
+          <span class="w-2 h-2 rounded-full bg-cyber-magenta animate-ping"></span>
+          <span>Export & Share</span>
+          <svg class="w-3.5 h-3.5 text-cyber-magenta group-hover:translate-x-0.5 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z"></path>
+          </svg>
+        </button>
+
+        <button id="toggleSidebarBtn" title="Toggle Studio Controls" class="glass-panel p-2.5 rounded-2xl text-slate-300 hover:text-cyber-cyan transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"></path>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Bottom Left Interaction Hint & Quick Toggles -->
+    <div class="fixed bottom-4 left-4 z-20 hidden lg:flex items-center gap-2">
+      <div class="glass-panel rounded-xl px-3 py-1.5 text-[11px] text-slate-400 flex items-center gap-3">
+        <span class="flex items-center gap-1"><kbd class="px-1.5 py-0.5 bg-white/10 rounded text-slate-200 font-mono text-[10px]">Drag</kbd> Tilt 3D</span>
+        <span class="flex items-center gap-1"><kbd class="px-1.5 py-0.5 bg-white/10 rounded text-slate-200 font-mono text-[10px]">Scroll</kbd> Zoom</span>
+        <span class="flex items-center gap-1"><kbd class="px-1.5 py-0.5 bg-white/10 rounded text-slate-200 font-mono text-[10px]">Double-Click</kbd> Center</span>
+        <button id="resetCameraBtn" class="text-cyber-cyan hover:underline font-medium ml-1">Reset View</button>
+      </div>
+    </div>
+
+    <!-- Collapsible Floating Glassmorphism Studio Sidebar -->
+    <aside id="studioSidebar" class="fixed right-3 left-3 bottom-3 sm:left-auto sm:right-5 sm:top-20 sm:bottom-5 sm:w-80 z-30 glass-panel rounded-3xl flex flex-col transition-all duration-300 ease-out max-h-[56vh] sm:max-h-none">
+      <!-- Sidebar Header -->
+      <div class="px-4 py-3 border-b border-white/10 flex items-center justify-between shrink-0">
+        <div class="flex items-center gap-2">
+          <span class="w-2 h-2 rounded-full bg-cyber-cyan"></span>
+          <h2 class="text-xs font-bold uppercase tracking-wider text-slate-200">Depth Matrix Controls</h2>
+        </div>
+        <div class="flex items-center gap-2">
+          <label class="flex items-center gap-1.5 cursor-pointer text-[11px] text-slate-300" title="Gentle 3D parallax breathing & tilt">
+            <input id="autoOrbitToggle" type="checkbox" checked class="accent-cyber-cyan rounded cursor-pointer" />
+            <span>3D Tilt</span>
+          </label>
+          <button id="closeSidebarMobile" class="sm:hidden p-1 text-slate-400 hover:text-white">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Scrollable Controls Body -->
+      <div class="p-4 overflow-y-auto custom-scroll space-y-4 flex-1">
+
+        <!-- Color Themes (True Photo RGB is Default) -->
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400">Color Fidelity</label>
+            <span id="themeNameBadge" class="text-[10px] font-mono text-cyber-cyan">True Photo RGB</span>
+          </div>
+          <div class="grid grid-cols-5 gap-1.5">
+            <button data-theme="original" data-label="True Photo RGB" title="Original Image True Photo Colors" class="theme-btn active h-8 rounded-xl border-2 border-cyber-cyan bg-[conic-gradient(at_center,_#ff007f,_#ffbe0b,_#00f5d4,_#9b5de5,_#ff007f)] transition transform hover:scale-105"></button>
+            <button data-theme="cyber" data-label="Cyberpunk" title="Cyberpunk Cyan/Magenta" class="theme-btn h-8 rounded-xl border border-white/15 bg-gradient-to-br from-[#00f5d4] to-[#ff007f] transition transform hover:scale-105"></button>
+            <button data-theme="matrix" data-label="Neon Matrix" title="Neon Matrix Phosphor" class="theme-btn h-8 rounded-xl border border-white/15 bg-gradient-to-br from-[#00ff41] to-[#003b00] transition transform hover:scale-105"></button>
+            <button data-theme="thermal" data-label="Sunset Gold" title="Sunset Gold & Crimson" class="theme-btn h-8 rounded-xl border border-white/15 bg-gradient-to-br from-[#fde047] via-[#f97316] to-[#be123c] transition transform hover:scale-105"></button>
+            <button data-theme="mono" data-label="Arctic Frost" title="Arctic Frost Silver" class="theme-btn h-8 rounded-xl border border-white/15 bg-gradient-to-br from-white via-sky-200 to-slate-600 transition transform hover:scale-105"></button>
+          </div>
+        </div>
+
+        <!-- Animation Modes -->
+        <div>
+          <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">3D Kinetic Motion</label>
+          <div class="grid grid-cols-2 gap-1.5">
+            <button data-anim="breathe" class="anim-btn glass-pill active text-xs py-2 px-2.5 rounded-xl font-medium text-left flex items-center justify-between">
+              <span>Gentle Float</span>
+              <span class="text-[10px] opacity-60">🧊</span>
+            </button>
+            <button data-anim="wave" class="anim-btn glass-pill text-xs py-2 px-2.5 rounded-xl font-medium text-left flex items-center justify-between">
+              <span>Wave Ripple</span>
+              <span class="text-[10px] opacity-60">〰</span>
+            </button>
+            <button data-anim="matrix" class="anim-btn glass-pill text-xs py-2 px-2.5 rounded-xl font-medium text-left flex items-center justify-between">
+              <span>Matrix Pulse</span>
+              <span class="text-[10px] opacity-60">⚡</span>
+            </button>
+            <button data-anim="glitch" class="anim-btn glass-pill text-xs py-2 px-2.5 rounded-xl font-medium text-left flex items-center justify-between">
+              <span>Holo Glitch</span>
+              <span class="text-[10px] opacity-60">👾</span>
+            </button>
+            <button data-anim="repel" class="anim-btn glass-pill col-span-2 text-xs py-2 px-2.5 rounded-xl font-medium text-left flex items-center justify-between">
+              <span>Cursor Repel (Hover / Touch)</span>
+              <span class="text-[10px] opacity-60">🧲</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Glyph Style Selector -->
+        <div>
+          <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">Glyph Style</label>
+          <select id="charsetSelect" class="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyber-cyan">
+            <option value="hd" class="bg-slate-900">HD Sculpt Ramp (70-level fine detail)</option>
+            <option value="standard" class="bg-slate-900">Classic Dense (@%#*+=-:. )</option>
+            <option value="matrix" class="bg-slate-900">Digital Code (01アイウエオカキク)</option>
+            <option value="cyber" class="bg-slate-900">Prism Blocks (█▓▒░▪· )</option>
+            <option value="dots" class="bg-slate-900">Micro Halftone (●◉◎○· )</option>
+            <option value="custom" class="bg-slate-900">Custom Signature Text...</option>
+          </select>
+          <input id="customCharsetInput" type="text" placeholder="Type your name or glyphs..." value="PRISM3D*+." class="hidden mt-2 w-full bg-black/40 border border-cyber-cyan/40 rounded-xl px-3 py-1.5 text-xs font-mono text-cyber-cyan focus:outline-none" />
+        </div>
+
+        <!-- Sliders: Matrix Density, 3D Sculpt Relief, Photo Underlay, Sharpness, Contrast -->
+        <div class="space-y-3">
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300">Matrix Density</span>
+              <span id="densityVal" class="font-mono text-cyber-cyan">135 cols</span>
+            </div>
+            <input id="densitySlider" type="range" min="60" max="200" value="135" />
+          </div>
+
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300">3D Sculpt Relief</span>
+              <span id="depthVal" class="font-mono text-cyber-cyan">95</span>
+            </div>
+            <input id="depthSlider" type="range" min="0" max="280" value="95" />
+          </div>
+
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300">Photo Underlay</span>
+              <span id="underlayVal" class="font-mono text-cyber-cyan">22%</span>
+            </div>
+            <input id="underlaySlider" type="range" min="0" max="75" value="22" />
+          </div>
+
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300">Edge Sharpness</span>
+              <span id="sharpnessVal" class="font-mono text-cyber-cyan">1.35</span>
+            </div>
+            <input id="sharpnessSlider" type="range" min="0" max="3" step="0.05" value="1.35" />
+          </div>
+
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300">Contrast & Vibrancy</span>
+              <span id="contrastVal" class="font-mono text-cyber-cyan">1.15</span>
+            </div>
+            <input id="contrastSlider" type="range" min="0.6" max="2.2" step="0.05" value="1.15" />
+          </div>
+
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300">Glyph Scale</span>
+              <span id="sizeVal" class="font-mono text-cyber-cyan">1.22x</span>
+            </div>
+            <input id="sizeSlider" type="range" min="0.7" max="2.0" step="0.05" value="1.22" />
+          </div>
+
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300">Prism Glow</span>
+              <span id="glowVal" class="font-mono text-cyber-cyan">25%</span>
+            </div>
+            <input id="glowSlider" type="range" min="0" max="100" value="25" />
+          </div>
+        </div>
+
+        <!-- Background Style & Invert -->
+        <div class="pt-2 border-t border-white/10 flex items-center justify-between gap-2">
+          <div class="flex items-center gap-1">
+            <button data-bg="void" class="bg-btn glass-pill active text-[11px] px-2.5 py-1.5 rounded-lg">Void</button>
+            <button data-bg="grid" class="bg-btn glass-pill text-[11px] px-2.5 py-1.5 rounded-lg">Prism Grid</button>
+            <button data-bg="nebula" class="bg-btn glass-pill text-[11px] px-2.5 py-1.5 rounded-lg">Aurora</button>
+          </div>
+          <label class="flex items-center gap-1.5 cursor-pointer text-[11px] text-slate-300">
+            <input id="invertLuminance" type="checkbox" class="accent-cyber-cyan rounded cursor-pointer" />
+            <span>Invert Depth</span>
+          </label>
+        </div>
+
+      </div>
+    </aside>
+
+    <!-- Live Webcam Capture Modal -->
+    <div id="webcamModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+      <div class="glass-panel max-w-md w-full rounded-3xl p-6 relative border border-white/15 shadow-2xl">
+        <button id="closeWebcamModal" class="absolute top-4 right-4 p-2 rounded-xl text-slate-400 hover:text-white hover:bg-white/10 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+          </svg>
+        </button>
+
+        <span class="px-2.5 py-0.5 rounded-md bg-cyber-purple/20 text-cyber-purple font-mono text-[10px] font-bold uppercase">Live Portrait Capture</span>
+        <h3 class="text-xl font-bold text-white mt-1.5">Capture Your 3D Selfie</h3>
+        <p class="text-xs text-slate-400 mt-1">Center your face in the frame and click snap to sculpt immediately in 3D.</p>
+
+        <div class="mt-4 relative rounded-2xl overflow-hidden bg-black border border-white/10 aspect-[4/3] flex items-center justify-center">
+          <video id="webcamVideo" autoplay playsinline muted class="w-full h-full object-cover scale-x-[-1]"></video>
+        </div>
+
+        <div class="mt-4 flex items-center justify-end gap-2">
+          <button id="cancelWebcamBtn" type="button" class="glass-pill text-xs font-medium px-4 py-2.5 rounded-xl text-slate-300">Cancel</button>
+          <button id="snapWebcamBtn" type="button" class="bg-cyber-cyan hover:bg-emerald-300 text-black font-bold text-xs px-5 py-2.5 rounded-xl flex items-center gap-2 transition shadow-lg shadow-cyber-cyan/20">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"></path>
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"></path>
+            </svg>
+            <span>Sculpt in 3D</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Recording Progress Toast -->
+    <div id="recordingToast" class="hidden fixed top-20 left-1/2 -translate-x-1/2 z-50 glass-panel border-cyber-magenta px-5 py-3 rounded-2xl flex items-center gap-3 shadow-2xl">
+      <span class="w-3 h-3 rounded-full bg-red-500 animate-ping"></span>
+      <div>
+        <p class="text-xs font-bold text-white">Recording 3D Loop (3.0s)...</p>
+        <p id="recordProgressText" class="text-[11px] text-slate-300 font-mono">Capturing 60fps 3D sculpture loop</p>
+      </div>
+    </div>
+
+    <!-- Notification Toast -->
+    <div id="statusToast" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-50 glass-panel border-cyber-cyan/50 px-4 py-2.5 rounded-2xl text-xs font-medium text-cyber-cyan shadow-xl transition-opacity">
+      Snapshot saved!
+    </div>
+
+    <!-- 1-Click Free Deployment Guide Modal -->
+    <div id="deployModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+      <div class="glass-panel max-w-lg w-full rounded-3xl p-6 relative border border-white/15 shadow-2xl">
+        <button id="closeDeployModal" class="absolute top-4 right-4 p-2 rounded-xl text-slate-400 hover:text-white hover:bg-white/10 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+          </svg>
+        </button>
+
+        <span class="px-2.5 py-0.5 rounded-md bg-cyber-cyan/15 text-cyber-cyan font-mono text-[10px] font-bold uppercase">Zero-Backend Single File</span>
+        <h3 class="text-xl font-bold text-white mt-1.5">Deploy PRISM 3D Live in 60 Seconds</h3>
+        <p class="text-xs text-slate-400 mt-1">This entire studio runs 100% client-side in a single <code class="text-cyber-cyan">index.html</code> file—free forever with zero server costs.</p>
+
+        <div class="mt-4 space-y-3 text-xs">
+          <div class="bg-white/5 border border-white/10 rounded-2xl p-3.5">
+            <div class="font-bold text-white flex items-center justify-between">
+              <span>Option 1: Netlify Drop (Fastest — No Git Needed)</span>
+              <span class="text-[10px] font-mono text-emerald-400">30 sec</span>
+            </div>
+            <p class="text-slate-400 mt-1">1. Save this code as <code class="text-slate-200">index.html</code> inside a new folder.<br>2. Go to <span class="text-cyber-cyan underline">app.netlify.com/drop</span> and drag the folder in.<br>3. Share your live PRISM 3D link in your bio!</p>
+          </div>
+
+          <div class="bg-white/5 border border-white/10 rounded-2xl p-3.5">
+            <div class="font-bold text-white flex items-center justify-between">
+              <span>Option 2: Vercel or GitHub Pages</span>
+              <span class="text-[10px] font-mono text-cyber-cyan">1 min</span>
+            </div>
+            <p class="text-slate-400 mt-1">1. Push <code class="text-slate-200">index.html</code> to a public GitHub repo.<br>2. Import into <strong>Vercel</strong> or enable <strong>Settings → Pages → Deploy from main</strong>.<br>3. Share your custom URL on Reels, X & LinkedIn.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Viral Creator Export & Share Modal -->
+    <div id="exportModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4">
+      <div class="glass-panel max-w-md w-full rounded-3xl p-6 relative border border-white/15 shadow-2xl">
+        <button id="closeExportModal" class="absolute top-4 right-4 p-2 rounded-xl text-slate-400 hover:text-white hover:bg-white/10 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+          </svg>
+        </button>
+
+        <div class="flex items-center gap-2.5 mb-1">
+          <span class="px-2 py-0.5 rounded-md bg-cyber-magenta/20 text-cyber-magenta font-mono text-[10px] font-bold uppercase">Creator Growth Kit</span>
+        </div>
+        <h3 class="text-xl font-bold text-white">Export & Brand Your 3D Portrait</h3>
+        <p class="text-xs text-slate-400 mt-1">Stamp your social handle on high-res snapshots or 3-second seamless loops ready for Reels, X & LinkedIn.</p>
+
+        <!-- Creator Handle Customization -->
+        <div class="mt-4 bg-black/40 border border-white/10 rounded-2xl p-3.5 space-y-3">
+          <div class="flex items-center justify-between">
+            <label for="watermarkToggle" class="text-xs font-medium text-slate-200 flex items-center gap-2 cursor-pointer">
+              <input id="watermarkToggle" type="checkbox" checked class="accent-cyber-cyan rounded" />
+              <span>Include Creator Badge Watermark</span>
+            </label>
+          </div>
+          <div>
+            <label class="block text-[11px] text-slate-400 mb-1">Your Social Handle / Brand Tag</label>
+            <input id="creatorHandleInput" type="text" value="@yourhandle • PRISM 3D" maxlength="42" class="w-full bg-white/5 border border-white/15 rounded-xl px-3 py-2 text-xs font-mono text-cyber-cyan focus:outline-none focus:border-cyber-cyan" />
+          </div>
+        </div>
+
+        <!-- Export Actions -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-5">
+          <button id="downloadPngBtn" class="bg-white hover:bg-slate-200 text-black font-bold text-xs py-3.5 px-4 rounded-2xl flex items-center justify-center gap-2 transition shadow-lg">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
+            </svg>
+            <span>Save PNG</span>
+          </button>
+
+          <button id="recordLoopBtn" class="bg-gradient-to-r from-cyber-cyan to-cyber-purple hover:opacity-95 text-black font-bold text-xs py-3.5 px-4 rounded-2xl flex items-center justify-center gap-2 transition shadow-lg shadow-cyber-cyan/20">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"></path>
+            </svg>
+            <span>Record 3s Loop</span>
+          </button>
+        </div>
+
+        <!-- Quick Share Link / Caption Copy -->
+        <div class="mt-4 pt-4 border-t border-white/10 flex items-center justify-between gap-2">
+          <span class="text-[11px] text-slate-400">Share viral caption with your post:</span>
+          <button id="copyCaptionBtn" class="text-xs font-semibold text-cyber-cyan hover:underline flex items-center gap-1">
+            <span>Copy Viral Caption</span>
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * PRISM 3D — 3D Depth Portrait Studio
+     * Real-time 2.5D/3D perspective projection engine converting portraits into
+     * sharp, recognizable, edge-enhanced True-RGB 3D depth glyph sculptures.
+     */
+    (function () {
+      const canvas = document.getElementById('asciiCanvas');
+      const ctx = canvas.getContext('2d', { alpha: false });
+
+      // Offscreen sampling canvas for image processing
+      const sampleCanvas = document.createElement('canvas');
+      const sampleCtx = sampleCanvas.getContext('2d', { willReadFrequently: true });
+
+      // Character sets ordered from darkest/sparse to brightest/dense
+      const CHARSETS = {
+        hd: " .'`^\",:;Il!i><~+_-?][}{1)(|/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@$",
+        standard: " .:-=+*#%@",
+        matrix: " ·01アイウエオカキクケコサシスセソ",
+        cyber: " ·▪░▒▓█",
+        dots: " ·○◎◉●",
+        custom: " .+*PRISM3D"
+      };
+
+      // Application State (Tuned for immediate "as-is" photo recognition)
+      const state = {
+        cols: 135,
+        depthScale: 95,
+        underlayOpacity: 0.22,
+        edgeSharpness: 1.35,
+        glyphScale: 1.22,
+        glowIntensity: 0.25,
+        contrast: 1.15,
+        charsetKey: 'hd',
+        customCharset: 'PRISM3D*+.',
+        theme: 'original',
+        bgStyle: 'void',
+        animMode: 'breathe',
+        invertLuminance: false,
+        autoOrbit: true,
+        zoom: 1.0,
+        // Camera rotation (in radians) - starts clean front-facing!
+        rotX: 0,
+        rotY: 0,
+        targetRotX: 0,
+        targetRotY: 0,
+        isDragging: false,
+        lastPointerX: 0,
+        lastPointerY: 0,
+        // Pointer world coordinates for cursor repulsion
+        pointerNDC: { x: 9999, y: 9999, active: false },
+        // Recording state
+        isRecording: false,
+        recordStartTime: 0,
+        recordDuration: 3000,
+        // Watermark settings
+        showWatermark: true,
+        creatorHandle: '@yourhandle • PRISM 3D'
+      };
+
+      let width = window.innerWidth;
+      let height = window.innerHeight;
+      let dpr = Math.min(window.devicePixelRatio || 1, 2);
+      let currentSourceImage = null;
+      let gridPoints = [];
+      let gridCols = 0;
+      let gridRows = 0;
+      let activeWebcamStream = null;
+
+      // Resize canvas cleanly with DPR support
+      function resizeCanvas() {
+        width = window.innerWidth;
+        height = window.innerHeight;
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = width * dpr;
+        canvas.height = height * dpr;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
+
+      /**
+       * Samples the active user image onto a high-density 2D grid, computes luminance,
+       * Laplacian edge sharpening for crisp facial features, true RGB colors,
+       * and normalized 3D coordinates preserving exact image aspect ratio.
+       */
+      function buildDepthGrid() {
+        if (!currentSourceImage) return;
+
+        const imgW = currentSourceImage.naturalWidth || currentSourceImage.width || 480;
+        const imgH = currentSourceImage.naturalHeight || currentSourceImage.height || 560;
+        const aspect = imgH / Math.max(1, imgW);
+
+        // Character aspect ratio adjustment (monospace chars are taller than wide)
+        const charAspect = 0.56;
+        gridCols = state.cols;
+        gridRows = Math.max(20, Math.round(gridCols * aspect * charAspect));
+
+        sampleCanvas.width = gridCols;
+        sampleCanvas.height = gridRows;
+        sampleCtx.clearRect(0, 0, gridCols, gridRows);
+        sampleCtx.drawImage(currentSourceImage, 0, 0, gridCols, gridRows);
+
+        const imgData = sampleCtx.getImageData(0, 0, gridCols, gridRows).data;
+        const total = gridCols * gridRows;
+        const lumMap = new Float32Array(total);
+
+        // Pass 1: Extract raw perceptual luminance
+        for (let i = 0; i < total; i++) {
+          const idx = i * 4;
+          const r = imgData[idx];
+          const g = imgData[idx + 1];
+          const b = imgData[idx + 2];
+          const a = imgData[idx + 3] / 255;
+          lumMap[i] = ((0.299 * r + 0.587 * g + 0.114 * b) / 255) * a;
+        }
+
+        gridPoints = [];
+
+        // Pass 2: Apply local unsharp mask (edge sharpening) + contrast curve
+        for (let y = 0; y < gridRows; y++) {
+          for (let x = 0; x < gridCols; x++) {
+            const i = y * gridCols + x;
+            const idx = i * 4;
+            const r = imgData[idx];
+            const g = imgData[idx + 1];
+            const b = imgData[idx + 2];
+            const a = imgData[idx + 3] / 255;
+
+            if (a < 0.05) continue;
+
+            let lum = lumMap[i];
+
+            // Neighbor average for edge detection / sharpening
+            if (state.edgeSharpness > 0 && x > 0 && x < gridCols - 1 && y > 0 && y < gridRows - 1) {
+              const avg = (
+                lumMap[i - 1] +
+                lumMap[i + 1] +
+                lumMap[i - gridCols] +
+                lumMap[i + gridCols]
+              ) * 0.25;
+              const edgeDetail = lum - avg;
+              lum = lum + edgeDetail * state.edgeSharpness;
+            }
+
+            // Apply contrast curve
+            lum = Math.max(0, Math.min(1, (lum - 0.5) * state.contrast + 0.5));
+            if (state.invertLuminance) lum = 1 - lum;
+
+            // Keep ultra-low threshold so even dark hair/outlines remain recognizable
+            if (lum < 0.025) continue;
+
+            // Normalized coordinates centered at (0,0)
+            const nx = (x / Math.max(1, gridCols - 1)) - 0.5;
+            const ny = (y / Math.max(1, gridRows - 1)) - 0.5;
+
+            gridPoints.push({
+              gx: x,
+              gy: y,
+              nx,
+              ny,
+              lum,
+              r,
+              g,
+              b
+            });
+          }
+        }
+      }
+
+      /**
+       * Computes color for a glyph based on selected color fidelity theme
+       */
+      function getGlyphColor(pt, time) {
+        const lum = pt.lum;
+        if (state.theme === 'original') {
+          // True Photo RGB with crisp brightness/vibrancy scaling so details pop
+          const gain = 0.85 + lum * 0.45;
+          const r = Math.min(255, Math.max(0, (pt.r * gain) | 0));
+          const g = Math.min(255, Math.max(0, (pt.g * gain) | 0));
+          const b = Math.min(255, Math.max(0, (pt.b * gain) | 0));
+          return `rgb(${r},${g},${b})`;
+        }
+        if (state.theme === 'matrix') {
+          const g = Math.min(255, Math.floor(75 + lum * 180));
+          const r = lum > 0.84 ? Math.floor((lum - 0.84) * 1200) : 0;
+          const b = lum > 0.9 ? Math.floor((lum - 0.9) * 1200) : 15;
+          return `rgb(${r},${g},${b})`;
+        }
+        if (state.theme === 'thermal') {
+          // Sunset Gold & Crimson
+          if (lum < 0.35) {
+            const t = lum / 0.35;
+            return `rgb(${Math.floor(110 + t * 80)},${Math.floor(15 + t * 25)},${Math.floor(55 + t * 25)})`;
+          } else if (lum < 0.7) {
+            const t = (lum - 0.35) / 0.35;
+            return `rgb(${Math.floor(190 + t * 65)},${Math.floor(40 + t * 90)},${Math.floor(80 - t * 50)})`;
+          } else {
+            const t = (lum - 0.7) / 0.3;
+            return `rgb(255,${Math.floor(130 + t * 115)},${Math.floor(30 + t * 140)})`;
+          }
+        }
+        if (state.theme === 'mono') {
+          // Arctic Frost Silver & Ice Blue
+          const v = Math.floor(65 + lum * 190);
+          return `rgb(${Math.max(0, v - 12)},${v},${Math.min(255, v + 22)})`;
+        }
+
+        // 'cyber' (Cyberpunk Cyan highlights + Neon Magenta shadows)
+        const waveShift = Math.sin(pt.nx * 3 + time * 1.5) * 0.1;
+        const mix = Math.max(0, Math.min(1, lum + waveShift));
+        const r = Math.floor(255 * (1 - mix) * 0.85 + (mix > 0.85 ? 180 : 0));
+        const g = Math.floor(245 * Math.pow(mix, 1.15));
+        const b = Math.floor(180 + 75 * Math.sin(mix * Math.PI));
+        return `rgb(${Math.min(255, r)},${Math.min(255, g)},${Math.min(255, b)})`;
+      }
+
+      /**
+       * Draws background style (Deep Void, Prism Grid, or Aurora)
+       */
+      function drawBackground(time) {
+        if (state.bgStyle === 'void') {
+          ctx.fillStyle = '#05060a';
+          ctx.fillRect(0, 0, width, height);
+        } else if (state.bgStyle === 'nebula') {
+          ctx.fillStyle = '#05060a';
+          ctx.fillRect(0, 0, width, height);
+          const grad = ctx.createRadialGradient(
+            width * 0.5 + Math.sin(time * 0.5) * 60,
+            height * 0.45,
+            20,
+            width * 0.5,
+            height * 0.5,
+            Math.max(width, height) * 0.65
+          );
+          grad.addColorStop(0, 'rgba(0, 245, 212, 0.12)');
+          grad.addColorStop(0.45, 'rgba(155, 93, 229, 0.08)');
+          grad.addColorStop(1, 'rgba(5, 6, 10, 0)');
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, width, height);
+        } else if (state.bgStyle === 'grid') {
+          ctx.fillStyle = '#05060a';
+          ctx.fillRect(0, 0, width, height);
+          ctx.strokeStyle = 'rgba(0, 245, 212, 0.07)';
+          ctx.lineWidth = 1;
+          const step = 36;
+          const offsetX = (state.rotY * 80) % step;
+          const offsetY = (state.rotX * 80) % step;
+          ctx.beginPath();
+          for (let x = offsetX; x < width; x += step) {
+            ctx.moveTo(x, 0);
+            ctx.lineTo(x, height);
+          }
+          for (let y = offsetY; y < height; y += step) {
+            ctx.moveTo(0, y);
+            ctx.lineTo(width, y);
+          }
+          ctx.stroke();
+        }
+      }
+
+      /**
+       * Renders an ambient geometric 3D prism wave behind the hero card before a user photo is uploaded
+       */
+      function renderAmbientPrismWave(time) {
+        const cols = 44;
+        const rows = 26;
+        const spacing = Math.min(width, height) * 0.028;
+        const fov = 720;
+        const rotY = Math.sin(time * 0.45) * 0.35 + state.rotY;
+        const rotX = 0.48 + Math.cos(time * 0.35) * 0.1 + state.rotX;
+
+        const cosY = Math.cos(rotY);
+        const sinY = Math.sin(rotY);
+        const cosX = Math.cos(rotX);
+        const sinX = Math.sin(rotX);
+
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const glyphs = ['·', '▪', '◇', '◈', '✦'];
+
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            const nx = (c / (cols - 1)) - 0.5;
+            const ny = (r / (rows - 1)) - 0.5;
+            const x3d = nx * cols * spacing;
+            const y3d = ny * rows * spacing;
+            const dist = Math.hypot(nx * 2, ny * 2);
+            const wave = Math.sin(dist * 4.5 - time * 2.2) * 42 * Math.max(0, 1.15 - dist * 0.65);
+
+            const rx1 = x3d * cosY - wave * sinY;
+            const rz1 = wave * cosY + x3d * sinY;
+            const ry2 = y3d * cosX - rz1 * sinX;
+            const rz2 = rz1 * cosX + y3d * sinX;
+
+            const denom = fov - rz2;
+            if (denom < 120) continue;
+            const scale = fov / denom;
+            const sx = width * 0.5 + rx1 * scale;
+            const sy = height * 0.5 + ry2 * scale;
+
+            const normH = Math.max(0, Math.min(1, (wave + 42) / 84));
+            const alpha = (0.14 + normH * 0.38) * Math.max(0.15, 1 - dist * 0.55);
+            const glyph = glyphs[Math.min(glyphs.length - 1, Math.floor(normH * glyphs.length))];
+
+            ctx.font = `600 ${(10 * scale).toFixed(1)}px "JetBrains Mono", monospace`;
+            ctx.fillStyle = normH > 0.55
+              ? `rgba(0, 245, 212, ${alpha.toFixed(3)})`
+              : `rgba(155, 93, 229, ${alpha.toFixed(3)})`;
+            ctx.fillText(glyph, sx, sy);
+          }
+        }
+      }
+
+      /**
+       * Main 3D Projection & Render Loop
+       */
+      function render(now) {
+        const time = now * 0.001;
+        drawBackground(time);
+
+        // If no user photo has been uploaded yet, render subtle geometric 3D wave preview
+        if (!currentSourceImage) {
+          state.rotX += (state.targetRotX - state.rotX) * 0.1;
+          state.rotY += (state.targetRotY - state.rotY) * 0.1;
+          renderAmbientPrismWave(time);
+          requestAnimationFrame(render);
+          return;
+        }
+
+        // Handle 3-second seamless loop recording rotation
+        if (state.isRecording) {
+          const elapsed = now - state.recordStartTime;
+          const progress = Math.min(1, elapsed / state.recordDuration);
+          state.targetRotY = Math.sin(progress * Math.PI * 2) * 0.34;
+          state.targetRotX = Math.sin(progress * Math.PI * 4) * 0.09;
+          state.rotY = state.targetRotY;
+          state.rotX = state.targetRotX;
+        } else {
+          // Subtle front-facing 3D parallax tilt so face stays unmistakably clear
+          if (state.autoOrbit && !state.isDragging) {
+            state.targetRotY = Math.sin(time * 0.9) * 0.16;
+            state.targetRotX = Math.cos(time * 0.7) * 0.06;
+          }
+          state.rotX += (state.targetRotX - state.rotX) * 0.12;
+          state.rotY += (state.targetRotY - state.rotY) * 0.12;
+        }
+
+        const activeCharset = state.charsetKey === 'custom'
+          ? (state.customCharset.length > 0 ? ' ' + state.customCharset : CHARSETS.hd)
+          : CHARSETS[state.charsetKey];
+
+        // Compute world bounding dimensions preserving exact source image aspect ratio
+        const imgW = currentSourceImage.naturalWidth || currentSourceImage.width || 480;
+        const imgH = currentSourceImage.naturalHeight || currentSourceImage.height || 560;
+        const imgAspect = imgH / Math.max(1, imgW);
+
+        const maxStageW = width * (width < 640 ? 0.88 : 0.62) * state.zoom;
+        const maxStageH = height * (width < 640 ? 0.66 : 0.78) * state.zoom;
+
+        let worldW = maxStageW;
+        let worldH = worldW * imgAspect;
+        if (worldH > maxStageH) {
+          worldH = maxStageH;
+          worldW = worldH / imgAspect;
+        }
+
+        const fov = 820;
+        const cosY = Math.cos(state.rotY);
+        const sinY = Math.sin(state.rotY);
+        const cosX = Math.cos(state.rotX);
+        const sinX = Math.sin(state.rotX);
+
+        // Optional Photo Underlay Blend (renders subtle 3D-tilted photo behind depth glyphs for unmistakable clarity)
+        if (state.underlayOpacity > 0.01 && Math.abs(state.rotY) < 1.1) {
+          ctx.save();
+          ctx.globalAlpha = state.underlayOpacity * Math.cos(state.rotY * 0.7);
+          ctx.translate(width * 0.5, height * 0.5);
+          ctx.transform(cosY, sinX * sinY * 0.35, 0, cosX, 0, 0);
+          ctx.drawImage(currentSourceImage, -worldW * 0.5, -worldH * 0.5, worldW, worldH);
+          ctx.restore();
+        }
+
+        const projected = new Array(gridPoints.length);
+        let projCount = 0;
+
+        const glitchLine = state.animMode === 'glitch' && Math.random() > 0.75
+          ? Math.floor(Math.random() * gridRows)
+          : -1;
+
+        for (let i = 0; i < gridPoints.length; i++) {
+          const pt = gridPoints[i];
+          let x3d = pt.nx * worldW;
+          let y3d = pt.ny * worldH;
+          let z3d = (pt.lum - 0.3) * state.depthScale * state.zoom;
+
+          // Apply Kinetic Animation Modes
+          if (state.animMode === 'breathe') {
+            const pulse = 1 + Math.sin(time * 2.2) * 0.22;
+            z3d *= pulse;
+          } else if (state.animMode === 'wave') {
+            const dist = Math.hypot(pt.nx, pt.ny);
+            z3d += Math.sin(dist * 10 - time * 3.5) * 14 * pt.lum;
+          } else if (state.animMode === 'glitch') {
+            if (Math.abs(pt.gy - glitchLine) <= 1) {
+              x3d += (Math.random() - 0.5) * 26;
+              z3d += 20;
+            }
+          } else if (state.animMode === 'repel' && state.pointerNDC.active) {
+            const dx = pt.nx - state.pointerNDC.x;
+            const dy = pt.ny - state.pointerNDC.y;
+            const dist = Math.hypot(dx, dy);
+            if (dist < 0.26) {
+              const force = (1 - dist / 0.26);
+              x3d += dx * force * 110;
+              y3d += dy * force * 110;
+              z3d += force * 80;
+            }
+          }
+
+          // Rotate around Y axis
+          const rx1 = x3d * cosY - z3d * sinY;
+          const rz1 = z3d * cosY + x3d * sinY;
+
+          // Rotate around X axis
+          const ry2 = y3d * cosX - rz1 * sinX;
+          const rz2 = rz1 * cosX + y3d * sinX;
+
+          // Perspective division
+          const denom = fov - rz2;
+          if (denom < 120) continue;
+          const perspective = fov / denom;
+          const screenX = width * 0.5 + rx1 * perspective;
+          const screenY = height * 0.5 + ry2 * perspective;
+
+          // Select character index based on luminance + kinetic shift
+          let charNorm = pt.lum;
+          if (state.animMode === 'matrix') {
+            const rain = (Math.sin(pt.gx * 0.7 + time * 4.5 + pt.ny * 5) + 1) * 0.12;
+            charNorm = Math.min(0.99, Math.max(0.05, charNorm + rain));
+          }
+          const charIdx = Math.min(
+            activeCharset.length - 1,
+            Math.max(1, Math.floor(charNorm * activeCharset.length))
+          );
+
+          projected[projCount++] = {
+            pt,
+            sx: screenX,
+            sy: screenY,
+            z: rz2,
+            scale: perspective,
+            char: activeCharset[charIdx]
+          };
+        }
+
+        projected.length = projCount;
+
+        // Painter's algorithm: sort back-to-front by Z depth
+        projected.sort((a, b) => a.z - b.z);
+
+        // Configure subtle bloom
+        if (state.glowIntensity > 0.05) {
+          ctx.shadowBlur = 10 * state.glowIntensity;
+          ctx.shadowColor = state.theme === 'matrix'
+            ? '#00ff41'
+            : state.theme === 'thermal'
+              ? '#f97316'
+              : state.theme === 'original'
+                ? 'rgba(255, 255, 255, 0.45)'
+                : '#00f5d4';
+        } else {
+          ctx.shadowBlur = 0;
+        }
+
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        const baseCellSize = (worldW / Math.max(1, gridCols)) * 1.48 * state.glyphScale;
+
+        for (let i = 0; i < projCount; i++) {
+          const item = projected[i];
+          const fontSize = Math.max(4.5, baseCellSize * item.scale);
+          ctx.font = `700 ${fontSize.toFixed(1)}px "JetBrains Mono", monospace`;
+          ctx.fillStyle = getGlyphColor(item.pt, time);
+          ctx.fillText(item.char, item.sx, item.sy);
+        }
+
+        ctx.shadowBlur = 0;
+
+        // Draw Creator Watermark Badge during Recording
+        if (state.isRecording && state.showWatermark) {
+          drawCanvasWatermark();
+        }
+
+        requestAnimationFrame(render);
+      }
+
+      /**
+       * Draws a sleek creator attribution badge onto the canvas for viral shares
+       */
+      function drawCanvasWatermark() {
+        const text = state.creatorHandle.trim() || '@yourhandle • PRISM 3D';
+        ctx.save();
+        ctx.font = '600 13px "JetBrains Mono", monospace';
+        const metrics = ctx.measureText(text);
+        const padX = 14;
+        const boxW = metrics.width + padX * 2;
+        const boxH = 30;
+        const x = width - boxW - 20;
+        const y = height - boxH - 20;
+
+        ctx.fillStyle = 'rgba(5, 6, 10, 0.82)';
+        ctx.strokeStyle = 'rgba(0, 245, 212, 0.45)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.roundRect(x, y, boxW, boxH, 10);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#00f5d4';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(text, x + padX, y + boxH / 2);
+        ctx.restore();
+      }
+
+      /**
+       * Helper: Show temporary status toast
+       */
+      function showToast(msg) {
+        const toast = document.getElementById('statusToast');
+        toast.textContent = msg;
+        toast.classList.remove('hidden');
+        clearTimeout(toast._timer);
+        toast._timer = setTimeout(() => {
+          toast.classList.add('hidden');
+        }, 2800);
+      }
+
+      /**
+       * Activates a loaded image into the 3D Depth Sculpture engine
+       */
+      function applyLoadedImage(img, toastMessage) {
+        currentSourceImage = img;
+        state.targetRotX = 0;
+        state.targetRotY = 0;
+        state.rotX = 0;
+        state.rotY = 0;
+        state.zoom = 1.0;
+
+        const heroStage = document.getElementById('heroUploadStage');
+        if (heroStage) heroStage.classList.add('hidden');
+
+        const uploadPillLabel = document.getElementById('uploadPillLabel');
+        if (uploadPillLabel) uploadPillLabel.textContent = 'Change Photo';
+
+        buildDepthGrid();
+        showToast(toastMessage || 'Your portrait is live in 3D!');
+      }
+
+      /**
+       * Load Image from File
+       */
+      function loadUserImageFile(file) {
+        if (!file || !file.type.startsWith('image/')) {
+          showToast('Please select a valid PNG, JPG, or WebP image.');
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onload = () => {
+            applyLoadedImage(img, 'Your portrait is live in True-Color 3D!');
+          };
+          img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+      }
+
+      // ==========================================
+      // LIVE WEBCAM CAPTURE SUPPORT
+      // ==========================================
+      const webcamModal = document.getElementById('webcamModal');
+      const webcamVideo = document.getElementById('webcamVideo');
+
+      async function openWebcamCapture() {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          showToast('Camera access is not supported in this browser.');
+          return;
+        }
+        try {
+          activeWebcamStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: 'user', width: { ideal: 720 }, height: { ideal: 720 } },
+            audio: false
+          });
+          webcamVideo.srcObject = activeWebcamStream;
+          webcamModal.classList.remove('hidden');
+        } catch (err) {
+          showToast('Camera permission denied or unavailable.');
+        }
+      }
+
+      function stopWebcamStream() {
+        if (activeWebcamStream) {
+          activeWebcamStream.getTracks().forEach(track => track.stop());
+          activeWebcamStream = null;
+        }
+        webcamVideo.srcObject = null;
+        webcamModal.classList.add('hidden');
+      }
+
+      document.getElementById('heroWebcamBtn').addEventListener('click', openWebcamCapture);
+      document.getElementById('topWebcamBtn').addEventListener('click', openWebcamCapture);
+      document.getElementById('closeWebcamModal').addEventListener('click', stopWebcamStream);
+      document.getElementById('cancelWebcamBtn').addEventListener('click', stopWebcamStream);
+
+      document.getElementById('snapWebcamBtn').addEventListener('click', () => {
+        if (!webcamVideo.videoWidth) return;
+        const snapCanvas = document.createElement('canvas');
+        snapCanvas.width = webcamVideo.videoWidth;
+        snapCanvas.height = webcamVideo.videoHeight;
+        const sCtx = snapCanvas.getContext('2d');
+        // Mirror horizontally to match preview
+        sCtx.translate(snapCanvas.width, 0);
+        sCtx.scale(-1, 1);
+        sCtx.drawImage(webcamVideo, 0, 0, snapCanvas.width, snapCanvas.height);
+
+        const img = new Image();
+        img.onload = () => {
+          stopWebcamStream();
+          applyLoadedImage(img, 'Live selfie sculpted in 3D!');
+        };
+        img.src = snapCanvas.toDataURL('image/png');
+      });
+
+      // ==========================================
+      // INTERACTIVE POINTER / TOUCH / WHEEL EVENTS
+      // ==========================================
+      canvas.addEventListener('pointerdown', (e) => {
+        state.isDragging = true;
+        state.lastPointerX = e.clientX;
+        state.lastPointerY = e.clientY;
+        canvas.setPointerCapture(e.pointerId);
+      });
+
+      canvas.addEventListener('pointermove', (e) => {
+        state.pointerNDC.x = (e.clientX / width) - 0.5;
+        state.pointerNDC.y = (e.clientY / height) - 0.5;
+        state.pointerNDC.active = true;
+
+        if (!state.isDragging) return;
+        const dx = e.clientX - state.lastPointerX;
+        const dy = e.clientY - state.lastPointerY;
+        state.lastPointerX = e.clientX;
+        state.lastPointerY = e.clientY;
+
+        state.targetRotY += dx * 0.0075;
+        state.targetRotX = Math.max(-1.1, Math.min(1.1, state.targetRotX + dy * 0.0075));
+      });
+
+      canvas.addEventListener('pointerup', (e) => {
+        state.isDragging = false;
+        if (canvas.hasPointerCapture(e.pointerId)) {
+          canvas.releasePointerCapture(e.pointerId);
+        }
+      });
+
+      canvas.addEventListener('pointerleave', () => {
+        state.pointerNDC.active = false;
+      });
+
+      canvas.addEventListener('dblclick', () => {
+        state.targetRotX = 0;
+        state.targetRotY = 0;
+        state.zoom = 1.0;
+        showToast('3D camera centered');
+      });
+
+      canvas.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        const delta = e.deltaY > 0 ? -0.08 : 0.08;
+        state.zoom = Math.max(0.45, Math.min(2.4, state.zoom + delta));
+      }, { passive: false });
+
+      // Drag and Drop support on window
+      const dropOverlay = document.getElementById('dropOverlay');
+      window.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropOverlay.classList.remove('hidden');
+      });
+      window.addEventListener('dragleave', (e) => {
+        if (e.relatedTarget === null) {
+          dropOverlay.classList.add('hidden');
+        }
+      });
+      window.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropOverlay.classList.add('hidden');
+        if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+          loadUserImageFile(e.dataTransfer.files[0]);
+        }
+      });
+
+      // ==========================================
+      // UI CONTROLS BINDING
+      // ==========================================
+      document.getElementById('imageUploadInput').addEventListener('change', (e) => {
+        if (e.target.files && e.target.files[0]) {
+          loadUserImageFile(e.target.files[0]);
+        }
+      });
+
+      // Animation Modes
+      document.querySelectorAll('.anim-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.anim-btn').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          state.animMode = btn.dataset.anim;
+        });
+      });
+
+      // Glyph Style
+      const charsetSelect = document.getElementById('charsetSelect');
+      const customCharsetInput = document.getElementById('customCharsetInput');
+      charsetSelect.addEventListener('change', () => {
+        state.charsetKey = charsetSelect.value;
+        if (state.charsetKey === 'custom') {
+          customCharsetInput.classList.remove('hidden');
+        } else {
+          customCharsetInput.classList.add('hidden');
+        }
+      });
+      customCharsetInput.addEventListener('input', () => {
+        state.customCharset = customCharsetInput.value;
+      });
+
+      // Sliders
+      const densitySlider = document.getElementById('densitySlider');
+      densitySlider.addEventListener('input', () => {
+        state.cols = parseInt(densitySlider.value, 10);
+        document.getElementById('densityVal').textContent = `${state.cols} cols`;
+        buildDepthGrid();
+      });
+
+      const depthSlider = document.getElementById('depthSlider');
+      depthSlider.addEventListener('input', () => {
+        state.depthScale = parseInt(depthSlider.value, 10);
+        document.getElementById('depthVal').textContent = state.depthScale;
+      });
+
+      const underlaySlider = document.getElementById('underlaySlider');
+      underlaySlider.addEventListener('input', () => {
+        state.underlayOpacity = parseInt(underlaySlider.value, 10) / 100;
+        document.getElementById('underlayVal').textContent = `${underlaySlider.value}%`;
+      });
+
+      const sharpnessSlider = document.getElementById('sharpnessSlider');
+      sharpnessSlider.addEventListener('input', () => {
+        state.edgeSharpness = parseFloat(sharpnessSlider.value);
+        document.getElementById('sharpnessVal').textContent = state.edgeSharpness.toFixed(2);
+        buildDepthGrid();
+      });
+
+      const sizeSlider = document.getElementById('sizeSlider');
+      sizeSlider.addEventListener('input', () => {
+        state.glyphScale = parseFloat(sizeSlider.value);
+        document.getElementById('sizeVal').textContent = `${state.glyphScale.toFixed(2)}x`;
+      });
+
+      const glowSlider = document.getElementById('glowSlider');
+      glowSlider.addEventListener('input', () => {
+        state.glowIntensity = parseInt(glowSlider.value, 10) / 100;
+        document.getElementById('glowVal').textContent = `${glowSlider.value}%`;
+      });
+
+      const contrastSlider = document.getElementById('contrastSlider');
+      contrastSlider.addEventListener('input', () => {
+        state.contrast = parseFloat(contrastSlider.value);
+        document.getElementById('contrastVal').textContent = state.contrast.toFixed(2);
+        buildDepthGrid();
+      });
+
+      // Color Themes
+      document.querySelectorAll('.theme-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.theme-btn').forEach(b => {
+            b.classList.remove('active', 'border-2', 'border-cyber-cyan');
+            b.classList.add('border', 'border-white/15');
+          });
+          btn.classList.add('active', 'border-2', 'border-cyber-cyan');
+          btn.classList.remove('border', 'border-white/15');
+          state.theme = btn.dataset.theme;
+          document.getElementById('themeNameBadge').textContent = btn.dataset.label || btn.dataset.theme;
+        });
+      });
+
+      // Background Styles
+      document.querySelectorAll('.bg-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.bg-btn').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          state.bgStyle = btn.dataset.bg;
+        });
+      });
+
+      // Toggles & Camera Reset
+      document.getElementById('autoOrbitToggle').addEventListener('change', (e) => {
+        state.autoOrbit = e.target.checked;
+      });
+
+      document.getElementById('invertLuminance').addEventListener('change', (e) => {
+        state.invertLuminance = e.target.checked;
+        buildDepthGrid();
+      });
+
+      document.getElementById('resetCameraBtn').addEventListener('click', () => {
+        state.targetRotX = 0;
+        state.targetRotY = 0;
+        state.zoom = 1.0;
+      });
+
+      // Collapsible Sidebar
+      const studioSidebar = document.getElementById('studioSidebar');
+      document.getElementById('toggleSidebarBtn').addEventListener('click', () => {
+        studioSidebar.classList.toggle('translate-x-[120%]');
+        studioSidebar.classList.toggle('sm:translate-x-[120%]');
+        studioSidebar.classList.toggle('translate-y-[120%]');
+        studioSidebar.classList.toggle('sm:translate-y-0');
+      });
+
+      document.getElementById('closeSidebarMobile').addEventListener('click', () => {
+        studioSidebar.classList.add('translate-y-[120%]', 'sm:translate-y-0', 'sm:translate-x-[120%]');
+      });
+
+      // ==========================================
+      // DEPLOYMENT GUIDE MODAL
+      // ==========================================
+      const deployModal = document.getElementById('deployModal');
+      document.getElementById('openDeployBtn').addEventListener('click', () => {
+        deployModal.classList.remove('hidden');
+      });
+      document.getElementById('closeDeployModal').addEventListener('click', () => {
+        deployModal.classList.add('hidden');
+      });
+      deployModal.addEventListener('click', (e) => {
+        if (e.target === deployModal) deployModal.classList.add('hidden');
+      });
+
+      // ==========================================
+      // VIRAL EXPORT & RECORDING MODAL
+      // ==========================================
+      const exportModal = document.getElementById('exportModal');
+      const watermarkToggle = document.getElementById('watermarkToggle');
+      const creatorHandleInput = document.getElementById('creatorHandleInput');
+
+      document.getElementById('openExportBtn').addEventListener('click', () => {
+        if (!currentSourceImage) {
+          showToast('Upload a photo or snap a selfie first!');
+          return;
+        }
+        exportModal.classList.remove('hidden');
+      });
+
+      document.getElementById('closeExportModal').addEventListener('click', () => {
+        exportModal.classList.add('hidden');
+      });
+
+      exportModal.addEventListener('click', (e) => {
+        if (e.target === exportModal) exportModal.classList.add('hidden');
+      });
+
+      watermarkToggle.addEventListener('change', () => {
+        state.showWatermark = watermarkToggle.checked;
+      });
+
+      creatorHandleInput.addEventListener('input', () => {
+        state.creatorHandle = creatorHandleInput.value;
+      });
+
+      // Snapshot PNG Download
+      document.getElementById('downloadPngBtn').addEventListener('click', () => {
+        if (state.showWatermark) {
+          drawCanvasWatermark();
+        }
+        const link = document.createElement('a');
+        link.download = `prism-3d-portrait-${Date.now()}.png`;
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+        exportModal.classList.add('hidden');
+        showToast('High-res PNG snapshot saved!');
+      });
+
+      // 3-Second Seamless Video Loop Recorder
+      document.getElementById('recordLoopBtn').addEventListener('click', () => {
+        if (state.isRecording) return;
+        if (typeof MediaRecorder === 'undefined' || !canvas.captureStream) {
+          showToast('Video recording is not supported in this browser. Use Save PNG!');
+          return;
+        }
+
+        exportModal.classList.add('hidden');
+        const recordingToast = document.getElementById('recordingToast');
+        recordingToast.classList.remove('hidden');
+
+        state.isRecording = true;
+        state.recordStartTime = performance.now();
+
+        const stream = canvas.captureStream(60);
+        const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
+          ? 'video/webm;codecs=vp9'
+          : 'video/webm';
+
+        const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 6000000 });
+        const chunks = [];
+
+        recorder.ondataavailable = (e) => {
+          if (e.data && e.data.size > 0) chunks.push(e.data);
+        };
+
+        recorder.onstop = () => {
+          state.isRecording = false;
+          recordingToast.classList.add('hidden');
+          const blob = new Blob(chunks, { type: mimeType });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `prism-3d-loop-${Date.now()}.webm`;
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(url), 5000);
+          showToast('3D Loop video exported! Ready for Reels & X.');
+        };
+
+        recorder.start();
+        setTimeout(() => {
+          if (recorder.state === 'recording') {
+            recorder.stop();
+          }
+        }, state.recordDuration);
+      });
+
+      // Copy Viral Social Post Caption
+      document.getElementById('copyCaptionBtn').addEventListener('click', () => {
+        const handle = state.creatorHandle.split('•')[0].trim() || '@yourhandle';
+        const caption = `Turned my portrait into a live 3D depth sculpture! ⚡🔮\n\nTry it yourself with PRISM 3D — created by ${handle}\n#PRISM3D #3DArt #CreativeCoding #DigitalPortrait #WebGL`;
+
+        const tempArea = document.createElement('textarea');
+        tempArea.value = caption;
+        document.body.appendChild(tempArea);
+        tempArea.select();
+        document.execCommand('copy');
+        document.body.removeChild(tempArea);
+        showToast('Viral post caption copied to clipboard!');
+      });
+
+      // Kick off render loop on window load
+      window.onload = function () {
+        requestAnimationFrame(render);
+      };
+    })();
+  </script>
+</body>
+</html>
